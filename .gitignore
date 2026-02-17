@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual environments
+venv/
+env/
+ENV/
+
+# Database files
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# CSV output files
+stats_*.csv
+relations_*.csv
+champ_stats_*.csv
+map_stats_*.csv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
