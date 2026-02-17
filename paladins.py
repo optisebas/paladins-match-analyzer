@@ -29,7 +29,7 @@ DEFAULT_CONFIG = {
         "analyze_map_stats": True
     },
     "csv_output_options": { "generate_detailed_stats_csv": True, "generate_relations_csv": True, "generate_champ_stats_csv": True, "generate_map_stats_csv": True },
-    "database_options": { "enable_sqlite": True, "db_filename": "paladins_analysis.sqlite", "force_full_reanalysis": False },
+    "database_options": { "enable_sqlite": True, "db_filename": "paladins_analysis.sqlite", "force_full_reanalysis": False, "batch_size": 10 },
     "debugging": { "log_level": "INFO" }
 }
 
@@ -101,6 +101,7 @@ DATETIME_AGO_SELECTOR = "div.match-header__time span, span.timeago, time.timeago
 
 # --- SQLITE DATABASE LOGIC ---
 DB_CONN = None; DB_CURSOR = None
+BATCH_BUFFER = []  # Buffer for batch inserts
 def init_sqlite():
     global DB_CONN, DB_CURSOR
     if DB_CFG.get("enable_sqlite"):
@@ -108,22 +109,57 @@ def init_sqlite():
         try:
             DB_CONN = sqlite3.connect(db_name); DB_CURSOR = DB_CONN.cursor()
             logging.info(f"{Fore.GREEN}Connected to SQLite database: {db_name}{Style.RESET_ALL}")
+            
+            # Enable WAL mode for better write performance
+            DB_CURSOR.execute("PRAGMA journal_mode=WAL")
+            # Set synchronous to NORMAL for balance between safety and performance
+            DB_CURSOR.execute("PRAGMA synchronous=NORMAL")
+            # Increase cache size (negative value means KB, -8000 = 8MB)
+            DB_CURSOR.execute("PRAGMA cache_size=-8000")
+            # Store temporary tables in memory for better performance
+            DB_CURSOR.execute("PRAGMA temp_store=MEMORY")
+            logging.info(f"{Fore.GREEN}SQLite performance pragmas configured (WAL mode, cache, etc.).{Style.RESET_ALL}")
+            
             DB_CURSOR.execute('CREATE TABLE IF NOT EXISTS Matches (MatchID TEXT PRIMARY KEY, MapName TEXT, MatchDateTime TEXT)')
             DB_CURSOR.execute('''CREATE TABLE IF NOT EXISTS MatchPlayerStats (StatID INTEGER PRIMARY KEY AUTOINCREMENT, MatchID TEXT, PlayerID TEXT, PlayerName TEXT, Champion TEXT, TeamIdx INTEGER, WonMatch INTEGER, Level INTEGER, Kills INTEGER, Deaths INTEGER, Assists INTEGER, KDA REAL, Credits INTEGER, CPM INTEGER, DamageDealt INTEGER, DamageTaken INTEGER, Shielding INTEGER, Healing INTEGER, FOREIGN KEY (MatchID) REFERENCES Matches (MatchID))''')
             DB_CONN.commit(); logging.info(f"{Fore.GREEN}SQLite tables verified/created.{Style.RESET_ALL}")
         except sqlite3.Error as e: logging.error(f"{Fore.RED}Error initializing SQLite with {db_name}: {e}{Style.RESET_ALL}"); DB_CFG["enable_sqlite"] = False
+def flush_batch():
+    """Flush any remaining batched match data to SQLite."""
+    global BATCH_BUFFER
+    if not DB_CFG.get("enable_sqlite") or not DB_CURSOR or not BATCH_BUFFER: return
+    try:
+        for match_data in BATCH_BUFFER:
+            match_id, map_name, match_datetime, players_data = match_data
+            DB_CURSOR.execute("INSERT OR IGNORE INTO Matches (MatchID, MapName, MatchDateTime) VALUES (?, ?, ?)", (match_id, map_name, match_datetime.isoformat() if match_datetime else None))
+            for p_data in players_data:
+                DB_CURSOR.execute('''INSERT INTO MatchPlayerStats (MatchID, PlayerID, PlayerName, Champion, TeamIdx, WonMatch, Level, Kills, Deaths, Assists, KDA, Credits, CPM, DamageDealt, DamageTaken, Shielding, Healing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''', (p_data.get('MatchID'), p_data.get('PlayerID','NO_ID'), p_data.get('PlayerName','Unknown'), p_data.get('Champion','Unknown'), p_data.get('TeamIdx'), 1 if p_data.get('WonMatch') else 0, p_data.get('Level',0), p_data.get('Kills',0), p_data.get('Deaths',0), p_data.get('Assists',0), p_data.get('KDA',0.0), p_data.get('Credits',0), p_data.get('CPM',0), p_data.get('DamageDealt',0), p_data.get('DamageTaken',0), p_data.get('Shielding',0), p_data.get('Healing',0)))
+        DB_CONN.commit()
+        logging.debug(f"Flushed batch of {len(BATCH_BUFFER)} matches to SQLite.")
+        BATCH_BUFFER.clear()
+    except sqlite3.Error as e: logging.error(f"{Fore.RED}Error flushing batch to SQLite: {e}{Style.RESET_ALL}")
 def close_sqlite():
     if DB_CONN:
-        try: DB_CONN.close(); logging.info(f"{Fore.GREEN}SQLite connection closed.{Style.RESET_ALL}")
+        try:
+            flush_batch()  # Flush any remaining batch data before closing
+            DB_CONN.close(); logging.info(f"{Fore.GREEN}SQLite connection closed.{Style.RESET_ALL}")
         except sqlite3.Error as e: logging.error(f"{Fore.RED}Error closing SQLite connection: {e}{Style.RESET_ALL}")
 def save_match_data_to_sqlite(match_id, map_name, match_datetime, players_data):
+    global BATCH_BUFFER
     if not DB_CFG.get("enable_sqlite") or not DB_CURSOR: return
+    
+    # Get batch size from config (default: 10)
+    batch_size = DB_CFG.get("batch_size", 10)
+    
     try:
-        DB_CURSOR.execute("INSERT OR IGNORE INTO Matches (MatchID, MapName, MatchDateTime) VALUES (?, ?, ?)", (match_id, map_name, match_datetime.isoformat() if match_datetime else None))
-        for p_data in players_data:
-            DB_CURSOR.execute('''INSERT INTO MatchPlayerStats (MatchID, PlayerID, PlayerName, Champion, TeamIdx, WonMatch, Level, Kills, Deaths, Assists, KDA, Credits, CPM, DamageDealt, DamageTaken, Shielding, Healing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''', (p_data.get('MatchID'), p_data.get('PlayerID','NO_ID'), p_data.get('PlayerName','Unknown'), p_data.get('Champion','Unknown'), p_data.get('TeamIdx'), 1 if p_data.get('WonMatch') else 0, p_data.get('Level',0), p_data.get('Kills',0), p_data.get('Deaths',0), p_data.get('Assists',0), p_data.get('KDA',0.0), p_data.get('Credits',0), p_data.get('CPM',0), p_data.get('DamageDealt',0), p_data.get('DamageTaken',0), p_data.get('Shielding',0), p_data.get('Healing',0)))
-        DB_CONN.commit(); logging.debug(f"Match data for {match_id} saved to SQLite.")
-    except sqlite3.Error as e: logging.error(f"{Fore.RED}Error saving data to SQLite for match {match_id}: {e}{Style.RESET_ALL}")
+        # Add match data to batch buffer
+        BATCH_BUFFER.append((match_id, map_name, match_datetime, players_data))
+        logging.debug(f"Match {match_id} added to batch buffer ({len(BATCH_BUFFER)}/{batch_size}).")
+        
+        # Commit batch when it reaches the configured size
+        if len(BATCH_BUFFER) >= batch_size:
+            flush_batch()
+    except Exception as e: logging.error(f"{Fore.RED}Error batching data to SQLite for match {match_id}: {e}{Style.RESET_ALL}")
 def is_match_in_sqlite(match_id):
     if not DB_CFG.get("enable_sqlite") or not DB_CURSOR: return False
     try: DB_CURSOR.execute("SELECT 1 FROM Matches WHERE MatchID = ?", (match_id,)); return DB_CURSOR.fetchone() is not None

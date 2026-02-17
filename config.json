@@ -19,7 +19,8 @@
     "database_options": {
         "enable_sqlite": true,
         "db_filename": "paladins_analysis.sqlite",
-        "force_full_reanalysis": false
+        "force_full_reanalysis": false,
+        "batch_size": 10
     },
     "debugging": {
         "log_level": "INFO"

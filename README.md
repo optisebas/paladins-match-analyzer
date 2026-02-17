@@ -134,6 +134,57 @@ python paladins.py --url https://paladins.guru/profile/9256237-Makoichi
    python paladins.py
    ```
 
+## 🧪 Local Testing & Verification
+
+### Testing Performance Improvements
+
+After cloning and installing dependencies, you can verify the performance improvements:
+
+1. **Clone and setup:**
+   ```bash
+   git clone https://github.com/optisebas/paladins-match-analyzer.git
+   cd paladins-match-analyzer
+   pip install -r requirements.txt
+   ```
+
+2. **Run a test analysis:**
+   ```bash
+   python paladins.py --url https://paladins.guru/profile/9256237-Makoichi
+   ```
+
+3. **Verify WAL mode is active:**
+   ```bash
+   # Check if WAL mode is enabled (should see -wal and -shm files)
+   ls -la paladins_analysis.sqlite*
+   ```
+   You should see three files:
+   - `paladins_analysis.sqlite` (main database)
+   - `paladins_analysis.sqlite-wal` (Write-Ahead Log)
+   - `paladins_analysis.sqlite-shm` (shared memory file)
+
+4. **Test batch configuration:**
+   - Edit `config.json` and modify `batch_size` (try 5, 10, or 20)
+   - Run analysis and observe performance differences
+   - Monitor console logs showing batch commits
+
+5. **Verify skip logic:**
+   - Run the analysis twice with the same player URL
+   - Second run should skip already-processed matches
+   - Check console output for "already in SQLite" messages
+
+### Performance Comparison
+
+To compare performance before/after improvements:
+
+**Without batching** (set `batch_size: 1`):
+- Each match commits immediately
+- More disk I/O operations
+
+**With batching** (set `batch_size: 10` or higher):
+- Matches are grouped before committing
+- Significantly reduced disk I/O
+- Faster overall processing
+
 ## ⚙️ Configuration
 
 ### 📝 Configuration File Structure
@@ -170,10 +221,27 @@ The `config.json` file controls all analysis parameters:
     "database_options": {
         "enable_sqlite": true,
         "db_filename": "paladins_analysis.sqlite",
-        "force_full_reanalysis": false
+        "force_full_reanalysis": false,
+        "batch_size": 10
     }
 }
 ```
+
+**Database Performance Features:**
+- **WAL Mode**: Enabled automatically for better write performance and concurrency
+- **Batch Inserts**: Configurable batch size (default: 10) reduces commit overhead
+- **Optimized Pragmas**: Configured for balanced safety and performance
+  - `synchronous=NORMAL`: Safe for normal use, faster than FULL
+  - `cache_size=8MB`: Improved memory caching
+  - `temp_store=MEMORY`: Faster temporary operations
+
+**Configuration Options:**
+- `enable_sqlite`: Enable/disable SQLite database storage
+- `db_filename`: Database file name (default: `paladins_analysis.sqlite`)
+- `force_full_reanalysis`: When `false`, skips already-processed matches (default: `false`)
+- `batch_size`: Number of matches to batch before committing (default: `10`)
+  - Lower values (5): More frequent commits, slightly safer
+  - Higher values (20-50): Better performance, less frequent commits
 
 #### Debug Options
 ```
