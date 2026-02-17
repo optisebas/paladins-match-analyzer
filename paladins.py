@@ -101,7 +101,7 @@ DATETIME_AGO_SELECTOR = "div.match-header__time span, span.timeago, time.timeago
 
 # --- SQLITE DATABASE LOGIC ---
 DB_CONN = None; DB_CURSOR = None
-BATCH_BUFFER = []  # Buffer for batch inserts
+BATCH_BUFFER = []  # Buffer for batch inserts (Note: script is single-threaded, no locking needed)
 def init_sqlite():
     global DB_CONN, DB_CURSOR
     if DB_CFG.get("enable_sqlite"):
@@ -127,7 +127,7 @@ def init_sqlite():
 def flush_batch():
     """Flush any remaining batched match data to SQLite."""
     global BATCH_BUFFER
-    if not DB_CFG.get("enable_sqlite") or not DB_CURSOR or not BATCH_BUFFER: return
+    if not DB_CFG.get("enable_sqlite") or not DB_CURSOR or len(BATCH_BUFFER) == 0: return
     try:
         for match_data in BATCH_BUFFER:
             match_id, map_name, match_datetime, players_data = match_data
@@ -151,15 +151,13 @@ def save_match_data_to_sqlite(match_id, map_name, match_datetime, players_data):
     # Get batch size from config (default: 10)
     batch_size = DB_CFG.get("batch_size", 10)
     
-    try:
-        # Add match data to batch buffer
-        BATCH_BUFFER.append((match_id, map_name, match_datetime, players_data))
-        logging.debug(f"Match {match_id} added to batch buffer ({len(BATCH_BUFFER)}/{batch_size}).")
-        
-        # Commit batch when it reaches the configured size
-        if len(BATCH_BUFFER) >= batch_size:
-            flush_batch()
-    except Exception as e: logging.error(f"{Fore.RED}Error batching data to SQLite for match {match_id}: {e}{Style.RESET_ALL}")
+    # Add match data to batch buffer
+    BATCH_BUFFER.append((match_id, map_name, match_datetime, players_data))
+    logging.debug(f"Match {match_id} added to batch buffer ({len(BATCH_BUFFER)}/{batch_size}).")
+    
+    # Commit batch when it reaches the configured size
+    if len(BATCH_BUFFER) >= batch_size:
+        flush_batch()
 def is_match_in_sqlite(match_id):
     if not DB_CFG.get("enable_sqlite") or not DB_CURSOR: return False
     try: DB_CURSOR.execute("SELECT 1 FROM Matches WHERE MatchID = ?", (match_id,)); return DB_CURSOR.fetchone() is not None
