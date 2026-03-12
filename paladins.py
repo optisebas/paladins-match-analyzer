@@ -270,10 +270,12 @@ def analyze_single_match(match_url, tracked_player_id, tracked_player_name):
     map_name = soup.select_one(MAP_NAME_SELECTOR).text.strip() if soup.select_one(MAP_NAME_SELECTOR) else "Unknown Map"
     dt_el = soup.select_one(DATETIME_AGO_SELECTOR); match_dt = parse_relative_time(dt_el.text.strip()) if dt_el else None
     if not match_dt:
-        time_tag = soup.select_one("time[datetime]");
+        time_tag = soup.select_one("time[datetime]")
         if time_tag and time_tag.get('datetime'):
-            try: match_dt = datetime.fromisoformat(time_tag['datetime'].replace('Z','+00:00'))
-            except: logging.debug(f"Could not parse ISO datetime: {time_tag['datetime']}")
+            try:
+                match_dt = datetime.fromisoformat(time_tag['datetime'].replace('Z', '+00:00'))
+            except ValueError as e:
+                logging.debug(f"ValueError: Could not parse ISO datetime: {time_tag['datetime']} - {e}")
 
     stats_section = soup.select_one(MATCH_STATS_SECTION_SELECTOR)
     if not stats_section:
