@@ -67,6 +67,7 @@ TOP_N_RELATIONS = GENERAL_CFG.get("top_n_relations_to_show", 10)
 
 # --- GLOBAL CONSTANTS AND HTML SELECTORS ---
 MATCH_BASE_URL = "https://paladins.guru"
+MATCH_ID_REGEX = re.compile(r'/(\d+)$')
 
 # Browser Headers to mimic real traffic
 HEADERS = {
@@ -255,7 +256,8 @@ def download_match_links_for_player(player_name, player_id):
         next_li = next((li for li in reversed(pagination_ul.select("li.page-item")) if li.select_one("a") and "next" in li.select_one("a").text.lower()), None)
         if next_li and 'disabled' not in next_li.get('class', []): current_page += 1; time.sleep(REQUEST_DELAY/2)
         else: logging.info(f"{Fore.YELLOW}'Next' link not available. Pagination finished at page {current_page}.{Style.RESET_ALL}"); break
-    urls = list(all_urls); urls.sort(key=lambda u: int(re.search(r'/(\d+)$',u).group(1)) if re.search(r'/(\d+)$',u) else 0, reverse=True)
+    urls = list(all_urls)
+    urls.sort(key=lambda u: int(m.group(1)) if (m := MATCH_ID_REGEX.search(u)) else 0, reverse=True)
     logging.info(f"{Fore.GREEN}{len(urls)} total unique match links found for {player_name} after scanning history.{Style.RESET_ALL}")
     return urls[:MAX_MATCHES_PER_PLAYER] if MAX_MATCHES_PER_PLAYER is not None else urls
 
