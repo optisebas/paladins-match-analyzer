@@ -322,6 +322,10 @@ def analyze_single_match(match_url, tracked_player_id, tracked_player_name):
 
 def process_player_analysis(main_player_name, main_player_id):
     logging.info(f"{Fore.MAGENTA}=== Starting analysis for: {main_player_name} (ID: {main_player_id}) ==={Style.RESET_ALL}")
+
+    # Sanitize the player name to prevent path traversal when generating CSV files
+    safe_player_name = os.path.basename(main_player_name.replace('\\', '/')).replace(' ', '_')
+
     match_urls = download_match_links_for_player(main_player_name, main_player_id)
     if not match_urls: logging.error(f"{Fore.RED}No match URLs found for {main_player_name}.{Style.RESET_ALL}"); return
 
@@ -352,7 +356,7 @@ def process_player_analysis(main_player_name, main_player_id):
     if CSV_CFG.get("generate_detailed_stats_csv") and not df_run_stats.empty:
         cols_order=['MatchID','PlayerName','PlayerID','Champion','MapName','MatchDateTime','TeamIdx','WonMatch','Level','Kills','Deaths','Assists','KDA','Credits','CPM','DamageDealt','DamageTaken','Shielding','Healing']
         cols_use=[c for c in cols_order if c in df_run_stats.columns]; df_out=df_run_stats[cols_use] if cols_use and not df_run_stats.empty else df_run_stats
-        df_out.to_csv(f"stats_{main_player_name.replace(' ', '_')}.csv",index=False,encoding='utf-8-sig'); logging.info(f"{Fore.GREEN}Detailed stats for this run saved.{Style.RESET_ALL}")
+        df_out.to_csv(f"stats_{safe_player_name}.csv",index=False,encoding='utf-8-sig'); logging.info(f"{Fore.GREEN}Detailed stats for this run saved.{Style.RESET_ALL}")
 
     df_rels = pd.DataFrame()
     if relationships:
@@ -361,7 +365,7 @@ def process_player_analysis(main_player_name, main_player_id):
             rel_list.append({'OtherPlayerID':pid, 'OtherPlayerName':d['name'],'PlayedWith_Games':d['with_games'], 'With_Wins':d['with_wins'], 'With_Losses':d['with_games'] - d['with_wins'],'PlayedWith_WinRate (%)':(d['with_wins']/d['with_games']*100) if d['with_games']>0 else 0,'PlayedVs_Games':d['vs_games'], 'MainPlayer_Wins_Vs':d['vs_wins'], 'MainPlayer_Losses_Vs':d['vs_losses'],'WinRateVs_ForMainPlayer (%)':(d['vs_wins']/d['vs_games']*100) if d['vs_games']>0 else 0,'TotalInteractions':d['with_games']+d['vs_games']})
         if rel_list: df_rels=pd.DataFrame(rel_list).sort_values(by=['TotalInteractions','PlayedWith_Games'],ascending=[False,False])
     if CSV_CFG.get("generate_relations_csv"):
-        df_rels.to_csv(f"relations_{main_player_name.replace(' ', '_')}.csv",index=False,encoding='utf-8-sig')
+        df_rels.to_csv(f"relations_{safe_player_name}.csv",index=False,encoding='utf-8-sig')
         logging.info(f"{Fore.GREEN}Relationship stats for this run saved.{Style.RESET_ALL}" if not df_rels.empty else f"{Fore.YELLOW}Relationship stats file (empty) saved.{Style.RESET_ALL}")
 
     # --- Console Summaries and Additional CSVs ---
@@ -381,7 +385,7 @@ def process_player_analysis(main_player_name, main_player_id):
                     cols_d_ch = {'P':None,'V':None,'WR (%)':lambda x:f"{x:.1f}%",'KDA_avg':lambda x:f"{x:.2f}",'K':lambda x:f"{x:.1f}",'D':lambda x:f"{x:.1f}",'A':lambda x:f"{x:.1f}",'Dmg':lambda x:f"{x:,.0f}",'H':lambda x:f"{x:,.0f}",'S':lambda x:f"{x:,.0f}",'L':lambda x:f"{x:.0f}"}
                     f_cols_ch=[c for c in cols_d_ch if c in stats_ch.columns]; f_fmt_ch={k:v for k,v in cols_d_ch.items() if k in f_cols_ch and v is not None}
                     print(stats_ch[f_cols_ch].head(TOP_N_RELATIONS).to_string(formatters=f_fmt_ch if f_fmt_ch else None))
-                    if CSV_CFG.get("generate_champ_stats_csv"): stats_ch[f_cols_ch].to_csv(f"champ_stats_{main_player_name.replace(' ','_')}.csv",encoding='utf-8-sig'); logging.info(f"{Fore.GREEN}Champion stats for this run saved.{Style.RESET_ALL}")
+                    if CSV_CFG.get("generate_champ_stats_csv"): stats_ch[f_cols_ch].to_csv(f"champ_stats_{safe_player_name}.csv",encoding='utf-8-sig'); logging.info(f"{Fore.GREEN}Champion stats for this run saved.{Style.RESET_ALL}")
 
             # Stats per Map
             if GENERAL_CFG.get("analyze_map_stats") and 'MapName' in df_player.columns and df_player['MapName'].nunique()>1 and df_player['MapName'].mode().iloc[0]!="Unknown Map":
@@ -393,7 +397,7 @@ def process_player_analysis(main_player_name, main_player_id):
                     cols_d_map={'P':None,'V':None,'WR (%)':lambda x:f"{x:.1f}%",'KDA_avg':lambda x:f"{x:.2f}",'Dmg':lambda x:f"{x:,.0f}",'H':lambda x:f"{x:,.0f}"}
                     f_cols_map=[c for c in cols_d_map if c in stats_map.columns];f_fmt_map={k:v for k,v in cols_d_map.items() if k in f_cols_map and v is not None}
                     print(stats_map[f_cols_map].head(TOP_N_RELATIONS).to_string(formatters=f_fmt_map if f_fmt_map else None))
-                    if CSV_CFG.get("generate_map_stats_csv"): stats_map[f_cols_map].to_csv(f"map_stats_{main_player_name.replace(' ','_')}.csv",encoding='utf-8-sig'); logging.info(f"{Fore.GREEN}Map stats for this run saved.{Style.RESET_ALL}")
+                    if CSV_CFG.get("generate_map_stats_csv"): stats_map[f_cols_map].to_csv(f"map_stats_{safe_player_name}.csv",encoding='utf-8-sig'); logging.info(f"{Fore.GREEN}Map stats for this run saved.{Style.RESET_ALL}")
 
     # --- CONSOLE SUMMARIES ---
     if not df_rels.empty:
