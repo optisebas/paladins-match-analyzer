@@ -120,10 +120,23 @@ def save_match_data_to_sqlite(match_id, map_name, match_datetime, players_data):
     if not DB_CFG.get("enable_sqlite") or not DB_CURSOR: return
     try:
         DB_CURSOR.execute("INSERT OR IGNORE INTO Matches (MatchID, MapName, MatchDateTime) VALUES (?, ?, ?)", (match_id, map_name, match_datetime.isoformat() if match_datetime else None))
-        for p_data in players_data:
-            DB_CURSOR.execute('''INSERT INTO MatchPlayerStats (MatchID, PlayerID, PlayerName, Champion, TeamIdx, WonMatch, Level, Kills, Deaths, Assists, KDA, Credits, CPM, DamageDealt, DamageTaken, Shielding, Healing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''', (p_data.get('MatchID'), p_data.get('PlayerID','NO_ID'), p_data.get('PlayerName','Unknown'), p_data.get('Champion','Unknown'), p_data.get('TeamIdx'), 1 if p_data.get('WonMatch') else 0, p_data.get('Level',0), p_data.get('Kills',0), p_data.get('Deaths',0), p_data.get('Assists',0), p_data.get('KDA',0.0), p_data.get('Credits',0), p_data.get('CPM',0), p_data.get('DamageDealt',0), p_data.get('DamageTaken',0), p_data.get('Shielding',0), p_data.get('Healing',0)))
-        DB_CONN.commit(); logging.debug(f"Match data for {match_id} saved to SQLite.")
-    except sqlite3.Error as e: logging.error(f"{Fore.RED}Error saving data to SQLite for match {match_id}: {e}{Style.RESET_ALL}")
+        player_values = [
+            (
+                p_data.get('MatchID'), p_data.get('PlayerID', 'NO_ID'), p_data.get('PlayerName', 'Unknown'),
+                p_data.get('Champion', 'Unknown'), p_data.get('TeamIdx'), 1 if p_data.get('WonMatch') else 0,
+                p_data.get('Level', 0), p_data.get('Kills', 0), p_data.get('Deaths', 0), p_data.get('Assists', 0),
+                p_data.get('KDA', 0.0), p_data.get('Credits', 0), p_data.get('CPM', 0),
+                p_data.get('DamageDealt', 0), p_data.get('DamageTaken', 0), p_data.get('Shielding', 0),
+                p_data.get('Healing', 0)
+            )
+            for p_data in players_data
+        ]
+
+        DB_CURSOR.executemany('''INSERT INTO MatchPlayerStats (MatchID, PlayerID, PlayerName, Champion, TeamIdx, WonMatch, Level, Kills, Deaths, Assists, KDA, Credits, CPM, DamageDealt, DamageTaken, Shielding, Healing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''', player_values)
+        DB_CONN.commit()
+        logging.debug(f"Match data for {match_id} saved to SQLite.")
+    except sqlite3.Error as e:
+        logging.error(f"{Fore.RED}Error saving data to SQLite for match {match_id}: {type(e).__name__} - {e}{Style.RESET_ALL}")
 def is_match_in_sqlite(match_id):
     if not DB_CFG.get("enable_sqlite") or not DB_CURSOR: return False
     try: DB_CURSOR.execute("SELECT 1 FROM Matches WHERE MatchID = ?", (match_id,)); return DB_CURSOR.fetchone() is not None
