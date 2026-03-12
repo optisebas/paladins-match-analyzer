@@ -67,6 +67,7 @@ TOP_N_RELATIONS = GENERAL_CFG.get("top_n_relations_to_show", 10)
 
 # --- GLOBAL CONSTANTS AND HTML SELECTORS ---
 MATCH_BASE_URL = "https://paladins.guru"
+DIGIT_REGEX = re.compile(r'(\d+)')
 
 # Browser Headers to mimic real traffic
 HEADERS = {
@@ -178,23 +179,38 @@ def parse_stat_value(text_value):
     if not text_value: return 0
     cleaned = text_value.strip().replace(".", "").replace(",", ""); return int(cleaned) if cleaned.isdigit() else 0
 def parse_relative_time(time_str):
-    if not time_str or "ago" not in time_str.lower(): return None
-    now = datetime.now(); time_str = time_str.lower().replace(" ago", "").strip()
+    if not time_str:
+        return None
+    time_str_lower = time_str.lower()
+    if "ago" not in time_str_lower:
+        return None
+    now = datetime.now()
+    time_str_clean = time_str_lower.replace(" ago", "").strip()
     try:
-        val_match = re.search(r'(\d+)', time_str)
+        val_match = DIGIT_REGEX.search(time_str_clean)
         val = int(val_match.group(1)) if val_match else 1
-        deltas = {
-            "second": timedelta(seconds=val),
-            "minute": timedelta(minutes=val),
-            "hour":   timedelta(hours=val),
-            "day":    timedelta(days=val),
-            "week":   timedelta(weeks=val),
-            "month":  timedelta(days=val * 30),
-            "year":   timedelta(days=val * 365)
-        }
-        for unit, delta in deltas.items():
-            if unit in time_str: return now - delta
-    except Exception as e: logging.error(f"{Fore.RED}Error parsing relative time '{time_str}': {e}{Style.RESET_ALL}"); return None
+
+        if "second" in time_str_clean:
+            return now - timedelta(seconds=val)
+        if "minute" in time_str_clean:
+            return now - timedelta(minutes=val)
+        if "hour" in time_str_clean:
+            return now - timedelta(hours=val)
+        if "day" in time_str_clean:
+            return now - timedelta(days=val)
+        if "week" in time_str_clean:
+            return now - timedelta(weeks=val)
+        if "month" in time_str_clean:
+            return now - timedelta(days=val * 30)
+        if "year" in time_str_clean:
+            return now - timedelta(days=val * 365)
+
+    except ValueError as e:
+        logging.error(f"{Fore.RED}ValueError parsing relative time '{time_str}': {e}{Style.RESET_ALL}")
+        return None
+    except Exception as e:
+        logging.error(f"{Fore.RED}Error parsing relative time '{time_str}': {e}{Style.RESET_ALL}")
+        return None
     return None
 def extract_info_from_url(url):
     match = re.search(r'/profile/(\d+)-([^/?]+)', url)
