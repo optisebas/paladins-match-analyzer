@@ -178,8 +178,10 @@ def parse_stat_value(text_value):
     if not text_value: return 0
     cleaned = text_value.strip().replace(".", "").replace(",", ""); return int(cleaned) if cleaned.isdigit() else 0
 def parse_relative_time(time_str):
-    if not time_str or "ago" not in time_str.lower(): return None
-    now = datetime.now(); time_str = time_str.lower().replace(" ago", "").strip()
+    if not time_str or "ago" not in time_str.lower():
+        return None
+    now = datetime.now()
+    time_str = time_str.lower().replace(" ago", "").strip()
     try:
         val_match = re.search(r'(\d+)', time_str)
         val = int(val_match.group(1)) if val_match else 1
@@ -193,8 +195,11 @@ def parse_relative_time(time_str):
             "year":   timedelta(days=val * 365)
         }
         for unit, delta in deltas.items():
-            if unit in time_str: return now - delta
-    except Exception as e: logging.error(f"{Fore.RED}Error parsing relative time '{time_str}': {e}{Style.RESET_ALL}"); return None
+            if unit in time_str:
+                return now - delta
+    except (ValueError, OverflowError) as e:
+        logging.error(f"{Fore.RED}Error parsing relative time '{time_str}' ({type(e).__name__}): {e}{Style.RESET_ALL}")
+        return None
     return None
 def extract_info_from_url(url):
     match = re.search(r'/profile/(\d+)-([^/?]+)', url)
