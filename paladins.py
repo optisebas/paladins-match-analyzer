@@ -67,6 +67,7 @@ TOP_N_RELATIONS = GENERAL_CFG.get("top_n_relations_to_show", 10)
 
 # --- GLOBAL CONSTANTS AND HTML SELECTORS ---
 MATCH_BASE_URL = "https://paladins.guru"
+PROFILE_URL_REGEX = re.compile(r'/profile/(\d+)-([^/?]+)')
 
 # Browser Headers to mimic real traffic
 HEADERS = {
@@ -197,12 +198,14 @@ def parse_relative_time(time_str):
     except Exception as e: logging.error(f"{Fore.RED}Error parsing relative time '{time_str}': {e}{Style.RESET_ALL}"); return None
     return None
 def extract_info_from_url(url):
-    match = re.search(r'/profile/(\d+)-([^/?]+)', url)
+    match = PROFILE_URL_REGEX.search(url)
     if match:
         player_id, player_name = match.group(1), match.group(2)
         logging.info(f"{Fore.GREEN}Profile URL detected. Analyzing: {player_name} (ID: {player_id}){Style.RESET_ALL}")
         return player_name, player_id
-    logging.error(f"{Fore.RED}Invalid URL format. Example: https://paladins.guru/profile/123456-PlayerName{Style.RESET_ALL}"); return None, None
+
+    logging.error(f"{Fore.RED}Invalid URL format. Example: https://paladins.guru/profile/123456-PlayerName{Style.RESET_ALL}")
+    return None, None
 def parse_player_stats_from_row(row_el, table_type):
     p_name, p_id, champ = "UnknownPlayer", "NO_ID", "UnknownChamp"
     stats = {}
